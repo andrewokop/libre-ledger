@@ -222,7 +222,7 @@ export function Overview({
         )}
         <div className="v3-chart-foot">
           <span>
-            По неделям · до {shortDate(flow.end)}
+            По дням · до {shortDate(flow.end)}
           </span>
           <button
             className="v3-link"

@@ -24,7 +24,7 @@ export const formatFlowRange = (start: string, end: string) =>
     ? formatter.format(asDate(start))
     : formatter.formatRange(asDate(start), asDate(end))
 
-// Calendar months through today; longer views use contiguous seven-day intervals.
+// One point per calendar day, including days without sales, through today.
 export function salesFlow(
   workspace: Workspace,
   months: FlowMonths,
@@ -39,29 +39,22 @@ export function salesFlow(
   )
   const start = dateKey(first)
   const periods: FlowPeriod[] = []
-  for (let cursor = new Date(first); cursor <= endDate;) {
-    const last = new Date(cursor)
-    last.setDate(last.getDate() + 6)
-    if (last > endDate) last.setTime(endDate.getTime())
-    const from = dateKey(cursor),
-      to = dateKey(last)
+  for (const cursor = new Date(first); cursor <= endDate; cursor.setDate(cursor.getDate() + 1)) {
+    const from = dateKey(cursor)
     periods.push({
       key: from,
       start: from,
-      end: to,
+      end: from,
       label: `${cursor.getDate()}.${String(cursor.getMonth() + 1).padStart(2, '0')}`,
-      range: formatFlowRange(from, to),
+      range: formatFlowRange(from, from),
       sales: 0,
       quantity: 0,
       count: 0
     })
-    cursor = new Date(last)
-    cursor.setDate(cursor.getDate() + 1)
   }
+  const byDate = new Map(periods.map((period) => [period.start, period]))
   for (const sale of workspace.sales.filter(isActive)) {
-    const period = periods.find(
-      (item) => sale.date >= item.start && sale.date <= item.end
-    )
+    const period = byDate.get(sale.date)
     if (period) {
       period.sales += sale.quantity * sale.unitPrice
       period.quantity += sale.quantity

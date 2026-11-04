@@ -43,23 +43,23 @@ const workspace = (): Workspace => ({
 })
 
 describe('sales chart calendar periods', () => {
-  it('groups the month into weeks and distinguishes free sales from no events', () => {
+  it('shows each day and distinguishes free sales from no events', () => {
     const flow = salesFlow(workspace(), 1, '2026-10-28')
-    expect(flow.periods).toHaveLength(4)
-    expect(flow.periods[1]).toMatchObject({ start: '2026-10-08', sales: 400, quantity: 2, count: 1 })
-    expect(flow.periods[3]).toMatchObject({ sales: 0, quantity: 3, count: 1 })
+    expect(flow.periods).toHaveLength(28)
+    expect(flow.periods[7]).toMatchObject({ start: '2026-10-08', end: '2026-10-08', sales: 400, quantity: 2, count: 1 })
+    expect(flow.periods[27]).toMatchObject({ sales: 0, quantity: 3, count: 1 })
     expect(flow.periods[0]).toMatchObject({ sales: 0, quantity: 0, count: 0 })
     expect(flow).toMatchObject({ sales: 400, quantity: 5, count: 2 })
   })
   it('covers two calendar months', () => {
     expect(salesFlow(workspace(), 2, '2026-10-28').start).toBe('2026-09-01')
   })
-  it('covers three calendar months in contiguous weeks through today', () => {
+  it('covers three calendar months in contiguous days through today', () => {
     const flow = salesFlow(workspace(), 3, '2026-10-28')
     expect(flow.start).toBe('2026-08-01')
     expect(flow.periods[0]).toMatchObject({
       start: '2026-08-01',
-      end: '2026-08-07'
+      end: '2026-08-01'
     })
     expect(flow.periods.at(-1)?.end).toBe('2026-10-28')
     expect(flow.periods.reduce((sum, period) => sum + period.quantity, 0)).toBe(
@@ -73,5 +73,22 @@ describe('sales chart calendar periods', () => {
     expect(flow.start).toBe('2023-09-01')
     expect(flow.periods.at(-1)?.end).toBe('2024-02-29')
     expect(flow.sales).toBe(400)
+    expect(flow.periods.some((period) => period.start === '2024-02-29' && period.end === '2024-02-29')).toBe(true)
+  })
+  it('retains four separate days at the beginning of a month', () => {
+    const data = workspace()
+    data.sales = [
+      { ...data.sales[0], date: '2026-11-01' },
+      { ...data.sales[0], id: 'second', date: '2026-11-04', quantity: 1, unitPrice: 100 }
+    ]
+    const flow = salesFlow(data, 1, '2026-11-04')
+    expect(flow.periods.map((period) => period.start)).toEqual(['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'])
+    expect(flow.periods.map((period) => period.sales)).toEqual([400, 0, 0, 100])
+    expect(flow).toMatchObject({ sales: 500, quantity: 3, count: 2 })
+  })
+  it('includes only the first day when the month has just started', () => {
+    const data = workspace()
+    data.sales = [{ ...data.sales[0], date: '2026-11-01' }]
+    expect(salesFlow(data, 1, '2026-11-01').periods).toHaveLength(1)
   })
 })
