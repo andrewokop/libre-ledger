@@ -43,6 +43,10 @@ import {
 } from './domain'
 import { LedgerStore, browserStorage } from './ledgerStore'
 import {
+  playOperationSound,
+  type OperationConfirmation
+} from './operationSound'
+import {
   id,
   isActive,
   settingsFor,
@@ -70,6 +74,10 @@ import { BrandMark } from './ui'
 export { derive, availableOn } from './accounting'
 
 type Page = 'overview' | 'inventory' | 'history' | 'settings'
+type Notice = {
+  message: string
+  confirmation?: { id: string; kind: OperationConfirmation }
+}
 type Modal =
   | {
       kind: 'entry'
@@ -125,7 +133,7 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [page, setPage] = useState<Page>('overview')
   const [modal, setModal] = useState<Modal>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [formError, setFormError] = useState('')
   const [confirmBusy, setConfirmBusy] = useState(false)
   const [loginBusy, setLoginBusy] = useState(false)
@@ -169,7 +177,7 @@ export default function App() {
       .catch((error: unknown) => {
         if (active) {
           setAuthReady(true)
-          setNotice(authErrorMessage(error))
+          setNotice({ message: authErrorMessage(error) })
         }
       })
     const online = () => store.retry()
@@ -207,7 +215,7 @@ export default function App() {
   }, [state.uid])
   useEffect(() => {
     if (!notice) return
-    const timer = setTimeout(() => setNotice(''), 6000)
+    const timer = setTimeout(() => setNotice(null), 6000)
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
@@ -234,12 +242,27 @@ export default function App() {
   ) {
     openModal({ kind: 'confirm', title, description, label, action })
   }
-  function mutate(action: Action, success: string) {
+  function notify(message: string) {
+    setNotice({ message })
+  }
+  function mutate(
+    action: Action,
+    success: string,
+    confirmation?: OperationConfirmation
+  ) {
     try {
       store.dispatch(action)
       setModal(null)
       setFormError('')
-      setNotice(success)
+      if (confirmation) {
+        setNotice({
+          message: store.getSnapshot().uid ? `${success} на устройстве` : success,
+          confirmation: { id: action.id, kind: confirmation }
+        })
+        void playOperationSound(confirmation)
+      } else {
+        notify(success)
+      }
     } catch (error) {
       setFormError(
         error instanceof Error
@@ -315,7 +338,8 @@ export default function App() {
                 ...(r.expiry ? { expiry: r.expiry } : {})
               }))
             },
-            'Закупки сохранены'
+            'Закупки сохранены',
+            'purchase'
           )
         } else
           mutate(
@@ -333,7 +357,8 @@ export default function App() {
               },
               expected
             },
-            'Закупка сохранена'
+            'Закупка сохранена',
+            modal.entry ? undefined : 'purchase'
           )
       } else {
         const allocations = JSON.parse(String(data.get('allocations') ?? '[]'))
@@ -366,7 +391,8 @@ export default function App() {
               },
               expected
             },
-            'Продажа сохранена'
+            'Продажа сохранена',
+            modal.entry ? undefined : 'sale'
           )
       }
     } catch (error) {
@@ -494,7 +520,7 @@ export default function App() {
       setModal(null)
       setSearch('')
       setFilterModel('all')
-      setNotice('Изменения сохранены')
+      notify('Изменения сохранены')
     } catch (error) {
       setFormError(
         error instanceof Error
@@ -527,7 +553,7 @@ export default function App() {
     link.download = `libre-ledger-${suffix}-${new Date().toISOString().slice(0, 10)}.json`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setNotice('Резервная копия скачана')
+    notify('Резервная копия скачана')
   }
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -542,7 +568,7 @@ export default function App() {
         loginMode === 'register'
       )
       setModal(null)
-      setNotice(
+      notify(
         result === 'verification-sent'
           ? 'Письмо отправлено. Подтвердите адрес и войдите в аккаунт.'
           : 'Вход выполнен'
@@ -561,14 +587,14 @@ export default function App() {
       expected: settings.version,
       ledger: financialFingerprint(workspace)
     })
-    setNotice('Настройки сохранены')
+    notify('Настройки сохранены')
   }
   async function migrationBackup() {
     if (!state.uid) return
     try {
       const backup = await exportMigrationBackup(state.uid)
       if (!backup) {
-        setNotice('Архив до обновления отсутствует')
+        notify('Архив до обновления отсутствует')
         return
       }
       const url = URL.createObjectURL(
@@ -582,7 +608,7 @@ export default function App() {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
-      setNotice(authErrorMessage(error))
+      notify(authErrorMessage(error))
     }
   }
   async function resetPassword(email = user?.email ?? '') {
@@ -596,10 +622,10 @@ export default function App() {
       const { sendPasswordResetEmail, getAuth } = await import('firebase/auth')
       await sendPasswordResetEmail(getAuth(), email.trim().toLowerCase())
       setModal(null)
-      setNotice('Письмо для восстановления пароля отправлено')
+      notify('Письмо для восстановления пароля отправлено')
     } catch (error) {
       if (modal?.kind === 'login') setFormError(authErrorMessage(error))
-      else setNotice(authErrorMessage(error))
+      else notify(authErrorMessage(error))
     } finally {
       setLoginBusy(false)
     }
@@ -919,7 +945,7 @@ export default function App() {
                   onExport={() => download(workspace)}
                   onLogout={() => {
                     void logout().catch((error: unknown) =>
-                      setNotice(authErrorMessage(error))
+                      notify(authErrorMessage(error))
                     )
                   }}
                   onReset={() =>
@@ -1034,20 +1060,30 @@ export default function App() {
           )}
         </ModalShell>
       )}
-      {notice && (
-        <div className="toast" role="status">
-          <span className="toast-check">
-            <Check size={18} />
+      <div className={notice ? 'toast' : undefined}>
+        {notice && (
+          <span
+            key={notice.confirmation?.id}
+            className={
+              notice.confirmation
+                ? `toast-check toast-check-${notice.confirmation.kind}`
+                : 'toast-check'
+            }
+            aria-hidden="true"
+          >
+            <Check size={18} strokeWidth={2.6} />
           </span>
-          {notice}
+        )}
+        <div role="status">{notice?.message}</div>
+        {notice && (
           <button
-            onClick={() => setNotice('')}
+            onClick={() => setNotice(null)}
             aria-label="Закрыть уведомление"
           >
             <X size={18} />
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

@@ -4,11 +4,27 @@ async (page) => {
   page.on('pageerror', e => errors.push(e.message));
   const check = (condition, label) => { if (!condition) throw new Error(label); checks.push(label); console.log('PASS', label); };
   const modal = page.locator('.modal-box');
+  const toast = page.locator('.toast [role=status]');
   const nav = page.getByRole('navigation', { name: 'Мобильная навигация' });
   const go = name => nav.getByRole('button', { name, exact: true }).click();
   const cache = () => page.evaluate(() => JSON.parse(localStorage.getItem('libre-ledger-v3:guest')).base.workspace);
   const save = () => modal.getByRole('button', { name: /Добавить операцию|Сохранить изменения/ }).click();
   const workspace = async () => await cache();
+  await page.addInitScript(() => {
+    window.operationNotes = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      const note = { frequency: this.frequency.value, ended: false };
+      window.operationNotes.push(note);
+      this.addEventListener('ended', () => { note.ended = true; });
+    };
+  });
+  const audioNotes = () => page.evaluate(() => window.operationNotes);
+  const waitForNotes = (count) => page.waitForFunction(
+    (count) => window.operationNotes.filter((note) => note.ended).length >= count,
+    count
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.clear()); await page.reload();
   await page.getByRole('button', { name: 'Добавить первую модель' }).waitFor();
@@ -26,6 +42,7 @@ async (page) => {
   check(await modal.isVisible() && !(await workspace()).purchases.length, 'Invalid expiry month prevents saving');
   await expiry.fill('03-2'); await save();
   check(await modal.isVisible() && !(await workspace()).purchases.length, 'Incomplete expiry prevents saving');
+  check(!(await audioNotes()).length && await page.locator('.toast-check-purchase').count() === 0, 'Invalid purchase has no confirmation chime or animation');
   await expiry.fill('03-27');
   await modal.getByRole('button', { name: '+ Добавить срок' }).click();
   await modal.locator('.lot-row').nth(0).locator('input[type=number]').fill('2');
@@ -36,6 +53,10 @@ async (page) => {
   check(await modal.locator('.lot-row').nth(0).locator('input[type=number]').inputValue() === '2', 'Adding third expiry preserves edited first quantity');
   check(await modal.locator('[name=extra]').getAttribute('type') === 'hidden' && !(await modal.innerText()).includes('Доставка'), 'Purchase form has no delivery field or preview');
   await save(); await modal.waitFor({ state: 'hidden' });
+  await waitForNotes(2);
+  const purchaseNotes = await audioNotes();
+  check(purchaseNotes.length === 2 && await toast.innerText() === 'Закупки сохранены', 'A batch purchase plays one chime and shows a confirmation');
+  check(await page.locator('.toast-check-purchase').evaluate(el => getComputedStyle(el).animationName) === 'confirmation-check', 'Purchase confirmation animates');
   let w = await workspace(); check(w.purchases.length === 3 && w.purchases.map(p => p.quantity).join(',') === '2,2,1' && w.purchases.map(p => p.extra).join(',') === '0,0,0' && w.purchases.map(p => p.expiry).join(',') === '2027-03,2027-04,', 'Batch saves expiry months and an optional blank with zero delivery costs');
   await go('Склад'); await page.locator('.lot-group').filter({hasText:'04-27'}).locator('summary').click();
   await page.locator('.lot-group').filter({hasText:'04-27'}).getByRole('button',{name:'Продать'}).click();
@@ -48,6 +69,9 @@ async (page) => {
   let april = w.purchases.find(p => p.expiry === '2027-04');
   check(alloc.some(a => a.purchaseId === april.id && a.quantity === 2) && alloc.length === 2, 'Warehouse choice remains first when quantity changes');
   await save(); await modal.waitFor({state:'hidden'}); w = await workspace();
+  await waitForNotes(4);
+  const saleNotes = (await audioNotes()).slice(2);
+  check(saleNotes.length === 2 && saleNotes[0].frequency !== purchaseNotes[0].frequency && await toast.innerText() === 'Продажа сохранена', 'A sale has a distinct chime and confirmation');
   check(w.sales.length === 1 && w.sales[0].unitPrice === 0 && w.sales[0].allocations.length === 2, 'Free multi-lot gift is saved with exact lots');
   await go('Обзор'); check(!(await page.locator('body').innerText()).includes('Бесплатно'), 'Zero-price sale has no free label on overview');
   check((await page.locator('.v3-profit strong').innerText()).includes('300') && (await page.locator('.v3-stockValue strong').innerText()).includes('200'), 'Gift profit and remaining value reflect purchase costs');
@@ -60,6 +84,7 @@ async (page) => {
   check((await workspace()).sales[0].status === 'cancelled', 'Sale cancellation persists');
   await page.getByRole('button',{name:'Изменить продажу Сенсор'}).click(); await modal.getByRole('button',{name:'Восстановить операцию'}).click(); await modal.waitFor({state:'hidden'});
   check((await workspace()).sales[0].status === 'active', 'Sale restoration persists');
+  check((await audioNotes()).length === 4 && await page.locator('.toast-check-sale').count() === 0, 'Cancellation and restoration do not replay the sale confirmation');
   await page.getByRole('button',{name:'Изменить продажу Сенсор'}).click(); await modal.getByRole('button',{name:'Удалить',exact:true}).click(); await modal.getByRole('button',{name:'Удалить операцию'}).click(); await modal.waitFor({state:'hidden'});
   check((await workspace()).sales.length === 0, 'Sale deletion removes record');
   await go('Склад'); await page.getByRole('button',{name:'Закупка',exact:true}).click();
