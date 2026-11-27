@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { Boxes, ChevronDown, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import type { derive } from './accounting'
+import { ExpiryInput } from './ExpiryInput'
 import {
   expiryLabel,
   expiryEnd,
@@ -67,8 +68,7 @@ export function Inventory({
             lot.purchase.expiry,
             settingsFor(workspace).expiryWarningDays
           )) ||
-        (expiryFilter === 'exact' &&
-          lot.purchase.expiry?.slice(0, 7) === month))
+        (expiryFilter === 'exact' && expiryLabel(lot.purchase.expiry) === month))
   )
   const groups = new Map<string, typeof filtered>()
   for (const lot of filtered) {
@@ -207,11 +207,10 @@ export function Inventory({
                 </select>
               </label>
               {expiryFilter === 'exact' && (
-                <input
+                <ExpiryInput
                   aria-label="Месяц срока"
-                  type="month"
                   value={month}
-                  onChange={(e) => setMonth(e.target.value)}
+                  onChange={setMonth}
                 />
               )}
             </div>

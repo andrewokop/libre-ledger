@@ -121,7 +121,7 @@ input::placeholder, textarea::placeholder { opacity: 1; color: var(--muted); }
 .filter-select { flex: 0 1 210px; }
 .filter-select select { min-width: 0; width: 100%; min-height: 46px; padding: 10px 38px 10px 14px; outline: none; border: 0; border-radius: 12px; background-color: transparent; font-size: 16px; cursor: pointer; }
 .filter-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 0 var(--inset) 24px; }
-.filter-row > input[type='month'] { min-height: 48px; min-width: 0; max-width: 100%; padding: 10px 14px; border: 1px solid var(--field-line); border-radius: 12px; background: #fff; }
+.filter-row > input { min-height: 48px; width: calc(6ch + 30px); min-width: 0; max-width: 100%; padding: 10px 14px; border: 1px solid var(--field-line); border-radius: 12px; background: #fff; }
 .filter-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 16px; border: 1px solid transparent; border-radius: 10px; color: #35415c; background: #f0f3fa; font-size: 16px; }
 .filter-chip-active { color: #293f9e; background: #e5eafd; border-color: #7b89bc; }
 .filter-chip:hover { background: #e9edfa; }

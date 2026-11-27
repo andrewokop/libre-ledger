@@ -17,6 +17,7 @@ import {
   X
 } from 'lucide-react'
 import { availableLots } from './domain'
+import { ExpiryInput, parseExpiryMonth } from './ExpiryInput'
 import {
   expiredOn,
   expiryLabel,
@@ -121,41 +122,6 @@ export function FormError({ message }: { message: string }) {
   ) : null
 }
 
-function ExpiryInput({
-  value,
-  onChange,
-  name
-}: {
-  value: string
-  onChange: (value: string) => void
-  name?: string
-}) {
-  return (
-    <>
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder="ДД-ММ-ГГГГ"
-        pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}"
-        title="Дата в формате ДД-ММ-ГГГГ"
-        maxLength={10}
-        value={
-          /^\d{4}-\d{2}(-\d{2})?$/.test(value) ? expiryLabel(value) : value
-        }
-        onChange={(event) => {
-          const formatted = event.target.value
-            .replace(/\D/g, '')
-            .slice(0, 8)
-            .replace(/^(\d{2})(\d)/, '$1-$2')
-            .replace(/^(\d{2}-\d{2})(\d)/, '$1-$2')
-          onChange(formatted.replace(/^(\d{2})-(\d{2})-(\d{4})$/, '$3-$2-$1'))
-        }}
-      />
-      {name && <input type="hidden" name={name} value={value} />}
-    </>
-  )
-}
-
 export function EntryForm({
   type,
   models,
@@ -202,9 +168,9 @@ export function EntryForm({
   )
   const extra = entry && 'extra' in entry ? entry.extra : 0
   const [rows, setRows] = useState([{ quantity: '1', expiry: '' }])
-  const [expiryDate, setExpiryDate] = useState(
-    entry && 'expiry' in entry ? (entry.expiry ?? '') : ''
-  )
+  const originalExpiry = entry && 'expiry' in entry ? entry.expiry : undefined
+  const originalExpiryLabel = originalExpiry ? expiryLabel(originalExpiry) : ''
+  const [expiryMonth, setExpiryMonth] = useState(originalExpiryLabel)
   const ref =
     entry && !purchase
       ? { type: type as 'sale' | 'writeoff', id: entry.id }
@@ -387,10 +353,15 @@ export function EntryForm({
           {entry ? (
             <label className="form-label">
               Годен до <span className="optional-label">необязательно</span>
-              <ExpiryInput
+              <ExpiryInput value={expiryMonth} onChange={setExpiryMonth} />
+              <input
+                type="hidden"
                 name="expiry"
-                value={expiryDate}
-                onChange={setExpiryDate}
+                value={
+                  expiryMonth === originalExpiryLabel
+                    ? (originalExpiry ?? '')
+                    : parseExpiryMonth(expiryMonth)
+                }
               />
             </label>
           ) : (
@@ -456,7 +427,11 @@ export function EntryForm({
               >
                 + Добавить срок
               </button>
-              <input type="hidden" name="expiry" value={rows[0].expiry} />
+              <input
+                type="hidden"
+                name="expiry"
+                value={parseExpiryMonth(rows[0].expiry)}
+              />
               {rows.length > 1 && (
                 <input
                   type="hidden"
@@ -464,7 +439,7 @@ export function EntryForm({
                   value={JSON.stringify(
                     rows.map((r) => ({
                       quantity: Number(r.quantity),
-                      expiry: r.expiry
+                      expiry: parseExpiryMonth(r.expiry)
                     }))
                   )}
                 />

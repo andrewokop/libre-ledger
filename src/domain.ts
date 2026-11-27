@@ -171,7 +171,7 @@ function expiry(value: unknown) {
       (!Number.isFinite(Date.parse(`${result}T12:00:00Z`)) ||
         new Date(`${result}T12:00:00Z`).toISOString().slice(0, 10) !== result))
   )
-    throw Error('Укажите существующий срок в формате ДД-ММ-ГГГГ.')
+    throw Error('Некорректный срок годности.')
   return result
 }
 function allocations(value: unknown): Allocation[] {

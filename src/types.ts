@@ -115,7 +115,7 @@ export const expiryEnd = (expiry: string) => {
   return `${expiry}-${String(last.getDate()).padStart(2, '0')}`
 }
 export const expiryLabel = (expiry?: string) =>
-  expiry ? expiryEnd(expiry).split('-').reverse().join('-') : 'Срок не указан'
+  expiry ? `${expiry.slice(5, 7)}-${expiry.slice(2, 4)}` : 'Срок не указан'
 export const expiredOn = (expiry: string | undefined, date = today()) =>
   !!expiry && expiryEnd(expiry) < date
 export const expirySoon = (
