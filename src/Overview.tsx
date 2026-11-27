@@ -70,7 +70,9 @@ export function Overview({
               )
               .reduce((sum, lot) => sum + lot.remaining, 0)
           }))
-          .filter((item) => item.quantity <= settings.lowStockThreshold)
+          .filter(
+            ({ quantity }) => quantity > 0 && quantity <= settings.lowStockThreshold
+          )
       : []
   const warnings = stats.lots
     .filter(
@@ -283,11 +285,7 @@ export function Overview({
             {lowStock.slice(0, 3).map(({ model, quantity }) => (
               <div key={model.id}>
                 <strong>{model.name}</strong>
-                <span>
-                  {quantity
-                    ? `${quantity} шт. доступно`
-                    : 'Нет доступных партий'}
-                </span>
+                <span>{quantity} шт. доступно</span>
               </div>
             ))}
           </div>
